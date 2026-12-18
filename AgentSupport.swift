@@ -4,7 +4,7 @@ import CoreServices
 
 /// The device that will run the viewer app. It decides which file is sent and the first-run steps.
 enum ViewerTarget: String, CaseIterable {
-    case appleSilicon = "apple-silicon", intelMac = "intel-mac", windowsMac = "windows-mac", windowsPC = "windows-pc"
+    case appleSilicon = "apple-silicon", intelMac = "intel-mac", windowsMac = "windows-mac", windowsPC = "windows-pc", linuxMac = "linux-mac", linuxPC = "linux-pc"
 
     var title: String {
         switch self {
@@ -12,11 +12,18 @@ enum ViewerTarget: String, CaseIterable {
         case .intelMac: return L("인텔 맥 (오래된 맥)", "Intel Mac (older Mac)")
         case .windowsMac: return L("Windows가 깔린 맥 (Boot Camp)", "Mac running Windows (Boot Camp)")
         case .windowsPC: return L("Windows 노트북·PC", "Windows laptop or PC")
+        case .linuxMac: return L("리눅스가 깔린 맥 (맥북·아이맥)", "Mac running Linux")
+        case .linuxPC: return L("리눅스 노트북·PC (64비트)", "Linux laptop or PC (x86_64)")
         }
     }
 
     var isMac: Bool { self == .appleSilicon || self == .intelMac }
-    var file: String { isMac ? ProductName.receiverImage : ProductName.receiver + ".exe" }
+    var isLinux: Bool { self == .linuxMac || self == .linuxPC }
+    var file: String {
+        if isMac { return ProductName.receiverImage }
+        if isLinux { return ProductName.linuxReceiver }
+        return ProductName.receiver + ".exe"
+    }
 
     /// Steps the person on the viewing computer follows after opening the email.
     var firstRun: String {
@@ -39,6 +46,28 @@ enum ViewerTarget: String, CaseIterable {
             4. Click “Connect”. A 6-digit code appears. Enter it under “③ First connection” in Final Fusion on the host Mac and click “Allow”.
             5. To use remote shortcuts, click “Open Accessibility settings” and allow “\(ProductName.macReceiver)”. After changing a permission, reopen the viewer and connect.
             6. To return to settings from the remote screen: \(ReceiverMode.exitKeys)
+            """)
+        }
+        if isLinux {
+            let keyboard = self == .linuxMac
+                ? L("키보드는 맥 배열(⌘ = Super 키)로 자동 설정돼요. 한/영 전환은 Caps Lock을 쓰세요.",
+                    "The keyboard is set to the Mac layout automatically (⌘ = Super). Use Caps Lock for Korean/English switching.")
+                : L("키보드는 놓인 순서대로 Ctrl·Win·Alt가 맥의 Control·Option·Command예요. 옵션의 「키보드」에서 바꿀 수 있어요.",
+                    "Ctrl·Win·Alt act as the Mac's Control·Option·Command in the same order. Change it under “Keyboard”.")
+            return L("""
+            1. Ubuntu 26.04 또는 Linux Mint 27 기반 64비트(x86_64) 리눅스와 X11 화면 환경이 필요해요.
+            2. 「\(file)」 파일에 실행 권한을 주고(chmod +x) 여세요.
+            3. 「연결하기」를 누르면 6자리 번호가 나와요. 보내는 맥의 파이널 퓨전 「③ 첫 연결」 칸에 이 번호를 입력하고 「허용」을 누르세요.
+            4. \(keyboard)
+            5. 원본 화질·소리·클립보드 공유(글·그림·파일)·트랙패드 제스처·화면 캡처(⌘⇧3/4)를 모두 지원해요.
+            6. 원격 화면에서 나가기: Ctrl + Option + Command(⌘) + Esc 또는 Ctrl + Option + Shift + Q
+            """, """
+            1. Requires 64-bit (x86_64) Linux (Ubuntu 26.04 / Linux Mint 27) with an X11 session.
+            2. Mark “\(file)” executable (chmod +x) and run it.
+            3. Click “Connect”. A 6-digit code appears. Enter it under “③ First connection” in Final Fusion on the host Mac and click “Allow”.
+            4. \(keyboard)
+            5. Supports native quality, Opus audio, clipboard sharing (text, images, files), trackpad gestures, and screenshots (⌘⇧3/4).
+            6. To exit the remote screen: Ctrl + Option + Command + Esc or Ctrl + Option + Shift + Q
             """)
         }
         let keyboard = self == .windowsMac

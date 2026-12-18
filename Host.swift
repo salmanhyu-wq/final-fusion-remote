@@ -56,6 +56,7 @@ final class StudioHost {
     private var receiverTuning: ReceiverTuningStatus?
     private var lastReceiverRequest: UUID?
     private var receiverVersion: ReceiverUpdateVersion?
+    private var receiverPlatform: ReceiverUpdatePlatform = .mac
     private var updateAttempted = false
     private var updateDownloadRequested = false
     private var updateDelivered = false
@@ -219,6 +220,7 @@ final class StudioHost {
         receiverTuning = nil
         lastReceiverRequest = nil
         receiverVersion = nil
+        receiverPlatform = .mac
         stopUpdate()
         timer?.cancel()
         timer = nil
@@ -312,10 +314,11 @@ final class StudioHost {
             guard updateOnly || streams.contains(where: { $0.info.receiverUpdates == true }) else { return }
             switch ReceiverUpdatePhase(rawValue: screen) {
             case .version:
-                guard receiverVersion == nil, data.count <= 23,
-                      let version = ReceiverUpdateVersion(String(decoding: data, as: UTF8.self)) else { return }
-                receiverVersion = version
-                onReceiverVersion?(version)
+                guard receiverVersion == nil, data.count <= 32,
+                      let parsed = ReceiverUpdateVersion.parsePeer(String(decoding: data, as: UTF8.self)) else { return }
+                receiverVersion = parsed.version
+                receiverPlatform = parsed.platform
+                onReceiverVersion?(parsed.version)
                 sendUpdateIfNeeded()
             case .request:
                 guard updateOnly, data.isEmpty, !updatePending, !updateDelivered else { return }
@@ -415,15 +418,16 @@ final class StudioHost {
         updatePending = true
         updateStatus(L("받는 기기에 보낼 업데이트를 준비하고 있어요…", "Preparing the update for the viewer…"))
         let makeTestPayload = simulation?.updatePayload
+        let platform = receiverPlatform
         DispatchQueue.global(qos: .userInitiated).async { [weak self, weak wire] in
             let package = Result {
                 if let makeTestPayload { return try makeTestPayload() }
-                return try ReceiverUpdateOffer.package(profile)
+                return try ReceiverUpdateOffer.package(profile, platform: platform)
             }
             DispatchQueue.main.async {
                 guard let self = self, let wire = wire, self.peer === wire, self.updatePending else { return }
                 switch package {
-                case let .success(payload): self.transferUpdate(payload, version: version, wire: wire)
+                case let .success(payload): self.transferUpdate(payload, version: version, platform: platform, wire: wire)
                 case let .failure(error):
                     self.stopUpdate()
                     self.updateStatus(error.localizedDescription)
@@ -432,10 +436,10 @@ final class StudioHost {
         }
     }
 
-    private func transferUpdate(_ payload: Data, version: ReceiverUpdateVersion, wire: Wire) {
+    private func transferUpdate(_ payload: Data, version: ReceiverUpdateVersion, platform: ReceiverUpdatePlatform = .mac, wire: Wire) {
         // Keep the update from competing with screen frames on the same connection.
         for stream in streams { stream.pauseForUpdate(true) }
-        let offer = ReceiverUpdateOffer(version: version, payload: payload)
+        let offer = ReceiverUpdateOffer(version: version, payload: payload, platform: platform)
         guard let header = try? JSONEncoder().encode(offer),
               wire.send(.receiverUpdate, screen: ReceiverUpdatePhase.offer.rawValue, data: header) else {
             stopUpdate()

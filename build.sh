@@ -49,6 +49,13 @@ COPYFILE_DISABLE=1 /bin/cp -- Link/ui/{icon.svg,index.html,patch.png,style.css,v
 )
 /usr/bin/lipo -create "$temp/StudioLink-arm64" "$temp/StudioLink-amd64" -output "$app/Contents/Helpers/StudioLink"
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/Helpers/StudioLink"
+# Bundle the full-featured native Linux x86_64 receiver when available or build it via Docker.
+if [[ -n "${LINUX_RECEIVER_BIN:-}" && -f "$LINUX_RECEIVER_BIN" ]]; then
+  /bin/cp -- "$LINUX_RECEIVER_BIN" "$app/Contents/Resources/StudioReceiver-linux"
+  chmod 755 "$app/Contents/Resources/StudioReceiver-linux"
+elif [[ -x Linux/build-linux.sh ]] && PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH" command -v docker >/dev/null 2>&1; then
+  bash Linux/build-linux.sh "$app/Contents/Resources/StudioReceiver-linux" "$release_version"
+fi
 # Embed the script in the executable for authorization and include a terminal fallback.
 printf 'let loginWindowInstallerBase64 = "%s"\n' "$(/usr/bin/base64 -b 0 -i install-login-window.sh)" \
   > "$temp/EmbeddedLoginWindowInstaller.swift"

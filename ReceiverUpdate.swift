@@ -10,6 +10,10 @@ enum ReceiverUpdatePhase: UInt32 {
     static let checkOnlyGreeting: UInt8 = 2
 }
 
+enum ReceiverUpdatePlatform: String, Codable {
+    case mac, linux
+}
+
 struct ReceiverUpdateVersion: Comparable {
     let parts: [Int]
 
@@ -19,6 +23,16 @@ struct ReceiverUpdateVersion: Comparable {
         guard parts.count == 3, parts.allSatisfy({ (0...999_999).contains($0) }),
               parts.map(String.init).joined(separator: ".") == label else { return nil }
         self.parts = parts
+    }
+
+    static func parsePeer(_ raw: String) -> (version: Self, platform: ReceiverUpdatePlatform)? {
+        guard raw.utf8.count <= 32 else { return nil }
+        if raw.hasSuffix("+linux") {
+            guard let version = Self(String(raw.dropLast("+linux".count))) else { return nil }
+            return (version, .linux)
+        }
+        guard let version = Self(raw) else { return nil }
+        return (version, .mac)
     }
 
     var label: String { parts.map(String.init).joined(separator: ".") }
@@ -36,11 +50,13 @@ struct ReceiverUpdateOffer: Codable {
     let version: String
     let size: Int
     let checksum: String
+    var platform: String? = nil
 
-    init(version: ReceiverUpdateVersion, payload: Data) {
+    init(version: ReceiverUpdateVersion, payload: Data, platform: ReceiverUpdatePlatform = .mac) {
         self.version = version.label
         size = payload.count
         checksum = hex(Data(SHA256.hash(data: payload)))
+        self.platform = platform == .linux ? ReceiverUpdatePlatform.linux.rawValue : nil
     }
 
     func isNewer(than current: ReceiverUpdateVersion) -> Bool {
@@ -65,17 +81,18 @@ struct ReceiverUpdateOffer: Codable {
         return file
     }
 
-    static func package(_ profile: ReceiverProfile) throws -> Data {
+    static func package(_ profile: ReceiverProfile, platform: ReceiverUpdatePlatform = .mac) throws -> Data {
         let fm = FileManager.default
         let temp = fm.temporaryDirectory.appendingPathComponent("Studio-update-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: temp) }
-        let exported = try ReceiverExport.make(profile, in: temp, target: .appleSilicon, forUpdate: true)
-        let image = exported.appendingPathComponent(ProductName.receiverImage)
-        guard let size = try image.resourceValues(forKeys: [.fileSizeKey]).fileSize, (1...maxSize).contains(size) else {
+        let target: ViewerTarget = platform == .linux ? .linuxMac : .appleSilicon
+        let exported = try ReceiverExport.make(profile, in: temp, target: target, forUpdate: platform == .mac)
+        let artifact = exported.appendingPathComponent(platform == .linux ? ProductName.linuxReceiver : ProductName.receiverImage)
+        guard let size = try artifact.resourceValues(forKeys: [.fileSizeKey]).fileSize, (1...maxSize).contains(size) else {
             throw StudioError.message(L("업데이트 파일이 너무 커서 보내지 못했어요.", "The update file is too large to send."))
         }
-        return try Data(contentsOf: image)
+        return try Data(contentsOf: artifact)
     }
 }
 

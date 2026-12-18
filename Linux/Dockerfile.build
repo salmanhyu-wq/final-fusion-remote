@@ -1,0 +1,31 @@
+FROM golang:1.27 AS go-stage
+
+FROM ubuntu:26.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gcc \
+    pkg-config \
+    libsdl2-dev \
+    libavcodec-dev \
+    libavutil-dev \
+    libswscale-dev \
+    libva-dev \
+    libopus-dev \
+    libx11-dev \
+    libxfixes-dev \
+    libpng-dev \
+    libgtk-3-dev \
+    libevdev-dev \
+    xclip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=go-stage /usr/local/go /usr/local/go
+
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV CGO_ENABLED=1
+
+WORKDIR /src

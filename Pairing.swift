@@ -286,6 +286,7 @@ enum ProductName {
     static let macReceiver = "파이널 퓨전 받기"
     static let receiver = L(macReceiver, "Final Fusion Viewer")
     static let receiverImage = macReceiver + ".dmg"
+    static let linuxReceiver = receiver + "-linux"
     static let receiverBundle = macReceiver + ".app"
     // Existing Mac receivers look for this exact path inside DIY updates.
     static let legacyReceiverBundle = "Studio Receiver.app"
@@ -367,27 +368,33 @@ enum ReceiverExport {
 
         let winApp = output.appendingPathComponent(ProductName.receiver + ".exe")
         try fm.copyItem(at: win, to: winApp)
-        let file = try FileHandle(forWritingTo: winApp)
-        do {
-            _ = try file.seekToEnd()
-            var payload = config
-            payload.put(UInt32(config.count))
-            payload.append(configTrailer)
-            try file.write(contentsOf: payload)
-            try file.close()
-        } catch { try? file.close(); throw error }
+        try appendConfigTrailer(config, to: winApp)
+
+        let linuxApp = output.appendingPathComponent(ProductName.linuxReceiver)
+        let linuxSource = Bundle.main.url(forResource: "StudioReceiver-linux", withExtension: nil)
+        if let linuxSource = linuxSource, fm.fileExists(atPath: linuxSource.path) {
+            try fm.copyItem(at: linuxSource, to: linuxApp)
+            try appendConfigTrailer(config, to: linuxApp)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: linuxApp.path)
+        } else if target?.isLinux == true {
+            throw StudioError.message(L("리눅스용 받는 앱이 이 빌드에 포함되지 않았어요.", "This build doesn't include the Linux viewer binary."))
+        }
 
         let instructions = target?.firstRun ?? L("""
         맥은 「\(ProductName.receiverImage)」 파일을 열어 안의 「\(ProductName.macReceiver)」를 응용 프로그램 폴더로 옮긴 뒤 여세요.
         Windows는 「\(ProductName.receiver).exe」 파일을 여세요. Windows 10·11 64비트와 Microsoft Edge 또는 Google Chrome이 필요해요.
+        리눅스는 「\(ProductName.linuxReceiver)」 파일에 실행 권한(chmod +x)을 준 뒤 여세요.
         「연결하기」를 누른 뒤 처음에만 받는 앱에 나온 6자리 번호를 보내는 맥에 입력하고 「허용」을 누르세요.
         맥에서 원격 화면을 나가 설정으로 돌아오려면 \(ReceiverMode.exitKeys) 키를 누르세요.
+        리눅스에서 원격 화면을 나가려면 Ctrl + Option + Command(⌘) + Esc 또는 Ctrl + Option + Shift + Q를 누르세요.
         처음 열 때 보안 확인 창이 뜨면 안내에 따라 열기를 눌러 주세요.
         """, """
         Mac: open “\(ProductName.receiverImage)”, drag “\(ProductName.macReceiver)” into the Applications folder, and open it.
         Windows: open “\(ProductName.receiver).exe”. Requires 64-bit Windows 10 or 11 with Microsoft Edge or Google Chrome.
+        Linux: mark “\(ProductName.linuxReceiver)” executable (chmod +x) and run it.
         Click “Connect”, then enter the 6-digit code shown in the viewer on the host Mac and click “Allow” (first time only).
         On a Mac, press \(ReceiverMode.exitKeys) to return to settings from the remote screen.
+        On Linux, press Ctrl + Option + Command + Esc or Ctrl + Option + Shift + Q to exit the remote screen.
         If a security prompt appears the first time you open the app, follow the prompt to open it.
         """)
         let instructionsData = Data(instructions.utf8)
@@ -399,12 +406,26 @@ enum ReceiverExport {
                                     "-srcfolder", mac.path, "-volname", ProductName.macReceiver,
                                     output.appendingPathComponent(ProductName.receiverImage).path])
         if let target = target {
-            try fm.removeItem(at: output.appendingPathComponent(target.isMac ? ProductName.receiver + ".exe" : ProductName.receiverImage))
+            if !target.isMac { try? fm.removeItem(at: output.appendingPathComponent(ProductName.receiverImage)) }
+            if target.isMac || target.isLinux { try? fm.removeItem(at: winApp) }
+            if !target.isLinux { try? fm.removeItem(at: linuxApp) }
         }
         let unique = ProductName.receiver + " " + UUID().uuidString.prefix(8)
         let result = destination.appendingPathComponent(unique, isDirectory: true)
         try fm.moveItem(at: output, to: result)
         return result
+    }
+
+    private static func appendConfigTrailer(_ config: Data, to targetFile: URL) throws {
+        let file = try FileHandle(forWritingTo: targetFile)
+        do {
+            _ = try file.seekToEnd()
+            var payload = config
+            payload.put(UInt32(config.count))
+            payload.append(configTrailer)
+            try file.write(contentsOf: payload)
+            try file.close()
+        } catch { try? file.close(); throw error }
     }
 
     private static func run(_ command: String, _ arguments: [String]) throws {

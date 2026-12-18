@@ -727,7 +727,7 @@ final class StudioApp: NSObject, NSApplicationDelegate {
         name.font = .systemFont(ofSize: 23, weight: .bold)
         let subtitle = NSTextField(labelWithString: receiverOnly
             ? L("멀리 있는 맥을 이 컴퓨터에서 그대로 써요", "Use your Mac from this computer")
-            : L("이 맥을 다른 맥이나 Windows PC에서 그대로 써요", "Use this Mac from another Mac or Windows PC"))
+            : L("이 맥을 다른 맥·Windows·리눅스에서 그대로 써요", "Use this Mac from another Mac, Windows, or Linux PC"))
         subtitle.font = .systemFont(ofSize: 13)
         subtitle.textColor = .secondaryLabelColor
         let words = NSStackView(views: [name, subtitle])
@@ -804,8 +804,8 @@ final class StudioApp: NSObject, NSApplicationDelegate {
         let approval = card(L("새 기기 허용", "Allow a new device"), "checkmark.shield", [column(manualApprovalSlot, [])], tone: .section)
         manualApprovalCard = approval
         let viewers = card(L("받는 기기", "Viewer devices"), "laptopcomputer", [
-            hint(L("받는 앱을 만들어 다른 맥이나 Windows PC에서 여세요. 먼저 ‘보내기 시작’을 눌러야 만들 수 있어요.",
-                   "Create the viewer app and open it on another Mac or Windows PC. Start sharing first.")),
+            hint(L("받는 앱을 만들어 다른 맥·Windows·리눅스에서 여세요. 먼저 ‘보내기 시작’을 눌러야 만들 수 있어요.",
+                   "Create the viewer app and open it on another Mac, Windows, or Linux PC. Start sharing first.")),
             row([explained(exportApps.set(L("받는 앱 만들기", "Create viewer apps"), symbol: "square.and.arrow.down",
                                           target: self, action: #selector(exportReceivers)),
                            "다른 컴퓨터에서 이 맥을 볼 때 쓰는 앱을 만들어요. 만들어진 파일을 그 컴퓨터로 옮겨서 열면 돼요. 이 파일은 내 컴퓨터에만 주세요.",
@@ -1443,12 +1443,14 @@ final class StudioApp: NSObject, NSApplicationDelegate {
             받는 쪽 연결만 끊으려면:
             • 맥: 받는 맥에서 \(ReceiverMode.exitKeys)
             • Windows: Esc를 길게 눌러 전체 화면에서 나온 뒤 ‘연결 끊기’
+            • 리눅스: Ctrl + Option + Command(⌘) + Esc 또는 Ctrl + Option + Shift + Q
             """, """
             Stopping sharing also ends your current connection. To start sharing again, use a backup remote app or connect a monitor, keyboard, and mouse to this Mac, then click “Start sharing”.
 
             To disconnect just the viewer:
             • Mac: press \(ReceiverMode.exitKeys) on the viewer Mac
             • Windows: hold Esc to leave full screen, then click “Disconnect”
+            • Linux: press Ctrl + Option + Command + Esc or Ctrl + Option + Shift + Q
             """)
         let keep = alert.addButton(withTitle: L("계속 보내기", "Keep sharing"))
         keep.keyEquivalent = "\r"
@@ -1648,13 +1650,13 @@ final class StudioApp: NSObject, NSApplicationDelegate {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = L("여기에 만들기", "Create here")
-        panel.message = L("맥용과 Windows용 받는 앱을 저장할 폴더를 고르세요.", "Choose a folder for the Mac and Windows viewer apps.")
+        panel.message = L("맥·Windows·리눅스용 받는 앱을 저장할 폴더를 고르세요.", "Choose a folder for the Mac, Windows, and Linux viewer apps.")
         panel.beginSheetModal(for: window) { [weak self] result in
             guard let self = self, result == .OK, let folder = panel.url else { return }
             self.exportApps.isEnabled = false
             self.exporting = true
             self.exportJobs += 1
-            self.setExportStatus(L("받는 앱 두 종류를 만들고 있어요…", "Creating the viewer apps…"), activity: .busy)
+            self.setExportStatus(L("받는 앱을 만들고 있어요…", "Creating the viewer apps…"), activity: .busy)
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = Result { try ReceiverExport.make(profile, in: folder) }
                 DispatchQueue.main.async {
@@ -1663,7 +1665,7 @@ final class StudioApp: NSObject, NSApplicationDelegate {
                     self.exportApps.isEnabled = self.published != nil
                     switch result {
                     case let .success(output):
-                        self.setExportStatus(L("맥용과 Windows용 받는 앱을 만들었어요.", "Created the Mac and Windows viewer apps."), activity: self.exportJobs == 0 ? .idle : .busy)
+                        self.setExportStatus(L("맥·Windows·리눅스용 받는 앱을 만들었어요.", "Created the Mac, Windows, and Linux viewer apps."), activity: self.exportJobs == 0 ? .idle : .busy)
                         NSWorkspace.shared.activateFileViewerSelecting([output])
                     case let .failure(error):
                         self.setExportStatus(error.localizedDescription, activity: self.exportJobs == 0 ? .idle : .busy)

@@ -365,7 +365,8 @@ func runSelfTests() -> Never {
         let guide = AgentGuide.viewer(target)
         check(guide.contains("--export-receivers") && guide.contains(target.rawValue) && guide.contains(target.file)
               && guide.contains(target.firstRun), "viewer guide for \(target.rawValue)")
-        check(target.firstRun.contains(target.isMac ? ProductName.macReceiver : ".exe"), "first-run steps for \(target.rawValue)")
+        let expectedMarker = target.isMac ? ProductName.macReceiver : (target.isLinux ? "-linux" : ".exe")
+        check(target.firstRun.contains(expectedMarker), "first-run steps for \(target.rawValue)")
     }
     let hostReport = SupportReport.host()
     check(hostReport["version"] as? String == AgentGuide.version && hostReport["relayConfigured"] is Bool,
@@ -375,6 +376,10 @@ func runSelfTests() -> Never {
           "support report leaves out connection secrets")
     check(ReceiverUpdateVersion("0.9.9").map { $0 > ReceiverUpdateVersion("0.8.17")! } == true,
           "0.9.9 is newer than the viewers already handed out")
+    let parsedMac = ReceiverUpdateVersion.parsePeer("1.0.24")
+    let parsedLinux = ReceiverUpdateVersion.parsePeer("1.0.24+linux")
+    check(parsedMac?.platform == .mac && parsedMac?.version.label == "1.0.24", "mac update peer version parsing")
+    check(parsedLinux?.platform == .linux && parsedLinux?.version.label == "1.0.24", "linux update peer version parsing")
     let marker = "private-fixture"
     let shared = SupportReport.text(SupportReport.shareable([
         "relay": "https://private-fixture.invalid", "settingsFolder": "/home/" + marker,
